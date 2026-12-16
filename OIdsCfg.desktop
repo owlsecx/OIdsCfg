@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OIdsCfg
+GenericName=Offline IDS/IPS Config & Ruleset Auditor
+Comment=Offline IDS/IPS configuration & ruleset auditor — Suricata, Snort 2/3, Zeek, Wazuh/OSSEC; HOME_NET, rules, logging, coverage matrix; CWE/ATT&CK, A–F grade & SARIF
+Exec=x-terminal-emulator -e bash -c "OIdsCfg; echo; read -n1 -r -p 'Press any key to close...'"
+Icon=/usr/share/icons/Owl.png
+Terminal=false
+Categories=OScan;
+Keywords=OIdsCfg;owlsec;ids;ips;suricata;snort;zeek;wazuh;ossec;rules;audit;
+StartupNotify=true
