@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from .compare import DIFF_FORMATS, compare_reports, read_report, render_diff
+from .recognise import why_unknown
+from .accepted import load_accepted
+from .accepted import apply_accepted
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -40,9 +44,23 @@ def _ask_path(prompt: str, want_dir: bool = False, default: str = "") -> Optiona
     if not want_dir and not p.exists():
         err(f"Not found: {p}")
         return None
+    if not want_dir and why_unknown(p):
+        err(f"Not graded: {p} ({why_unknown(p)})")
+        return None
     return p
 
+def _without_accepted(rep: Dict[str, Any]) -> Dict[str, Any]:
+    """Leave out what the list of the settings accepts."""
+    if CONFIG.get("accept_file"):
+        try:
+            rep = apply_accepted(rep, load_accepted(CONFIG["accept_file"]))
+        except (OSError, ValueError) as e:
+            err("Accepted list not used: " + str(e))
+    return dict(rep, min_severity=CONFIG.get("min_severity", "info"))
+
+
 def _show(rep: Dict[str, Any]) -> None:
+    rep = _without_accepted(rep)
     _remember(rep)
     render_report(rep, CONFIG.get("min_severity", "info"), verbose=True)
     acts = top_actions(rep)
@@ -196,6 +214,23 @@ def module_export() -> None:
     rep = _need_last()
     if rep:
         offer_export(rep)
+
+def module_compare() -> None:
+    print_header("Compare two reports")
+    info("Two JSON reports of OIdsCfg; a line that only moved is no difference.")
+    old = ask("Older report")
+    new = ask("Newer report") if old else ""
+    if not new:
+        err("No path entered.")
+        return
+    try:
+        diff = compare_reports(read_report(old), read_report(new))
+    except (OSError, ValueError) as e:
+        err(str(e))
+        return
+    render_diff(diff)
+    offer_save(DIFF_FORMATS["html"](diff), "oidscfg-comparison.html")
+
 
 def module_settings() -> None:
     print_header("Settings")

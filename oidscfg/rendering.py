@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .accepted import accepted_text
 from typing import Any, Dict, List
 
 from .colour_design_system import C, color
@@ -116,6 +117,7 @@ def render_report(rep: Dict[str, Any], min_sev: str = "info", verbose: bool = Tr
     render_coverage(rep)
     render_score(rep)
     render_summary(rep)
+    print(accepted_text(rep), end="")
 
 def top_actions(rep: Dict[str, Any], n: int = 5) -> List[Dict[str, Any]]:
     seen = set()

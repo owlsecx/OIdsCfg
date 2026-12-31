@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .accepted import accepted_text
+from .html_report import report_to_html
 from typing import Any, Dict, List, Tuple
 import csv
 import io
@@ -61,7 +63,7 @@ def report_to_txt(rep: Dict[str, Any], min_sev: str = "info") -> str:
         o.append("BLIND SPOTS: " + "; ".join(rep["coverage"]["blind_spots"]))
     o.append("")
     o.append(f"— {__website__}")
-    return "\n".join(o) + "\n"
+    return "\n".join(o) + "\n" + accepted_text(rep)
 
 def _md_escape(s: str) -> str:
     return str(s).replace("|", "\\|").replace("\n", " ")
@@ -107,7 +109,7 @@ def report_to_md(rep: Dict[str, Any], min_sev: str = "info") -> str:
         o.append(f"| {f['severity'].upper()} | {f['rule']} | {_md_escape(f['title'])} | `{_md_escape(loc)}` | "
                  f"{_md_escape(f['evidence'])} | {_md_escape(f['fix'])} | {maps} |")
     o.append("")
-    return "\n".join(o) + "\n"
+    return "\n".join(o) + "\n" + accepted_text(rep, "md")
 
 def report_to_json(rep: Dict[str, Any], min_sev: str = "info") -> str:
     data = dict(rep)
@@ -153,7 +155,9 @@ def report_to_sarif(rep: Dict[str, Any], min_sev: str = "info") -> str:
 
 EXPORTERS: Dict[str, Tuple[Any, str]] = {
     "txt": (report_to_txt, ".txt"), "md": (report_to_md, ".md"), "json": (report_to_json, ".json"),
-    "csv": (report_to_csv, ".csv"), "sarif": (report_to_sarif, ".sarif"),}
+    "csv": (report_to_csv, ".csv"), "sarif": (report_to_sarif, ".sarif"),
+    "html": (report_to_html, ".html"),
+}
 
 def _safe_name(s: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", s).strip("_")[:40] or "audit"

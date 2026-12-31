@@ -1,5 +1,14 @@
 from __future__ import annotations
 
+from .recognise import why_unknown
+from .compare import show_diff
+from .compare import read_report
+from .compare import compare_reports
+from .accepted import apply_accepted
+from .accepted import load_accepted
+from .colour_design_system import _strip_ansi
+import io
+import contextlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import argparse
@@ -33,7 +42,11 @@ _EPILOG = """examples:
   OIdsCfg --root / --score                      score & grade only
   OIdsCfg --list-rules | --explain SUR-030 | --demo
 
-exit codes: 0 ok, 1 error, 2 --fail-on threshold reached, 3 demo detection missed
+  OIdsCfg --root / -o report.html --accept accepted.json
+  OIdsCfg --root / --baseline old.json          what is new, what was resolved
+  OIdsCfg --compare old.json new.json
+
+exit codes: 0 ok, 1 error or not recognised, 2 --fail-on threshold reached, 3 demo detection missed
 """
 
 def _emit(text: str, out: Optional[str]) -> int:
@@ -70,9 +83,13 @@ def build_parser() -> argparse.ArgumentParser:
     m.add_argument("--explain", metavar="RULE", help="explain one check")
     m.add_argument("--demo", action="store_true", help="self-test with weak + hardened labs")
     o = ap.add_argument_group("output")
-    o.add_argument("--format", choices=["text", "txt", "md", "json", "csv", "sarif"], default="text")
+    o.add_argument("--format", choices=["text", *EXPORTERS], default=None)
     o.add_argument("-o", "--output", metavar="FILE", help="write report to FILE")
     o.add_argument("--min-severity", choices=SEVERITIES[:5], default=None)
+    o.add_argument("--accept", metavar="FILE", help="JSON list of accepted findings (see the README)")
+    o.add_argument("--baseline", metavar="OLD.json",
+                        help="audit, then show what is new and what was resolved since a saved report")
+    o.add_argument("--compare", nargs=2, metavar=("OLD.json", "NEW.json"), help="compare two saved reports")
     o.add_argument("--fail-on", choices=SEVERITIES[:5] + ["none"], default=None,
                    help="exit 2 if any finding at/above this severity")
     o.add_argument("--brief", action="store_true", help="omit detail/fix text in terminal output")
@@ -85,6 +102,15 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     a = ap.parse_args(argv)
     if a.no_color:
         set_no_color(True)
+    by_name = Path(a.output).suffix.lower().lstrip(".") if a.output else ""
+    fmt = a.format or (by_name if by_name in EXPORTERS else "text")
+    if a.compare:
+        try:
+            diff = compare_reports(*(read_report(p) for p in a.compare))
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
+        return show_diff(diff, "txt" if fmt == "text" else fmt, a.output, a.fail_on or CONFIG.get("fail_on", "none"), _emit)
     if a.list_rules:
         return _emit(list_rules_text(), a.output)
     if a.explain:
@@ -94,9 +120,34 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
             return 1
         return _emit(txt, a.output)
     if a.demo:
-        return run_demo(verbose=True)
+        if not a.output:
+            return run_demo(verbose=True)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = run_demo(verbose=True)
+        return _emit(_strip_ansi(buf.getvalue()), a.output) or rc
     min_sev = a.min_severity or CONFIG.get("min_severity", "info")
     fail_on = a.fail_on or CONFIG.get("fail_on", "none")
+    skipped: List[str] = []
+    for kind in ("suricata", "rules", "snort", "wazuh"):
+        for path in list(getattr(a, kind)):
+            why = why_unknown(Path(path).expanduser())
+            if why:
+                print(f"[ERROR] {kind}: not graded: {path} ({why})", file=sys.stderr)
+                skipped.append(path)
+                getattr(a, kind).remove(path)
+    if a.update and why_unknown(Path(a.update).expanduser()):
+        print(f"[ERROR] update: not used: {a.update} ({why_unknown(Path(a.update).expanduser())})", file=sys.stderr)
+        return 1
+    if skipped and not (a.root or a.suricata or a.rules or a.snort or a.zeek or a.wazuh):
+        return 1
+    accepted = []
+    if a.accept or CONFIG.get("accept_file"):
+        try:
+            accepted = load_accepted(a.accept or CONFIG["accept_file"])
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
     targets: Dict[str, Any] = {"suricata": [], "rules": [], "snort": [], "zeek": [], "wazuh": []}
     root: Optional[Path] = None
     if a.root:
@@ -127,14 +178,24 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
     if not any(targets[k] for k in ("suricata", "rules", "snort", "zeek", "wazuh")):
         if a.root:
             print("[!] nothing to audit: no Suricata/Snort/Zeek/Wazuh configuration discovered", file=sys.stderr)
-            return 0
+            return 1
         ap.print_help()
         return 1
-    tty = sys.stderr.isatty() and a.format == "text" and not a.output
+    tty = sys.stderr.isatty() and fmt == "text" and not a.output
     rep = run_scan(targets, root=root, progress=False) if not tty else \
         spinner_run(lambda: run_scan(targets, root=root), "auditing")
+    if accepted:
+        rep = apply_accepted(rep, accepted)
+    rep["min_severity"] = min_sev
+    if a.baseline:
+        try:
+            diff = compare_reports(read_report(a.baseline), rep)
+        except (OSError, ValueError) as e:
+            print(f"[ERROR] {e}", file=sys.stderr)
+            return 1
+        return show_diff(diff, "txt" if fmt == "text" else fmt, a.output, a.fail_on or CONFIG.get("fail_on", "none"), _emit)
     rc = 0
-    if a.format == "text" and not a.output:
+    if fmt == "text" and not a.output:
         if a.coverage:
             render_coverage(rep)
         elif a.score:
@@ -144,7 +205,7 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
             render_report(rep, min_sev, verbose=not a.brief)
         print()
     else:
-        fmt = "txt" if a.format == "text" else a.format
+        fmt = "txt" if fmt == "text" else fmt
         if a.coverage and fmt == "txt":
             text = "\n".join(f"{r['telemetry']:<40}" + "".join(f"{r['cells'].get(c, NA):<14}"
                                                               for c in rep["coverage"]["columns"])
@@ -160,5 +221,5 @@ def cli_main(argv: Optional[List[str]] = None) -> int:
         hits = [f for f in rep["findings"] if sev_at_least(f["severity"], fail_on)]
         if hits:
             print(f"[FAIL] {len(hits)} finding(s) at or above '{fail_on}'", file=sys.stderr)
-            rc = 2
-    return rc
+            return 2
+    return rc or (1 if skipped else 0)

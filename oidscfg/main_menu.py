@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .interactive_modules import module_compare
 import sys
 import time
 
@@ -22,16 +23,17 @@ _MENU_ITEMS = [("1",  C.GREEN,   "Full Stack Audit",    "auto-discover everythin
     ("6",  C.CYAN,    "Wazuh / OSSEC",       "ossec.conf HIDS posture"),
     ("7",  C.MAGENTA, "Coverage Matrix",     "which telemetry is on / off"),
     ("8",  C.MAGENTA, "Score & Grade",       "per component and overall"),
-    ("9",  C.MAGENTA, "Export Last Report",  "TXT / MD / JSON / CSV / SARIF"),
+    ("9",  C.MAGENTA, "Export Last Report",  "TXT / MD / JSON / CSV / SARIF / HTML"),
     ("10", C.BLUE,    "Rule Catalog",        "all checks with severities"),
     ("11", C.BLUE,    "Explain Rule",        "detail, fix, ATT&CK, D3FEND"),
     ("12", C.BLUE,    "Self-test Demo",      "weak vs hardened lab"),
+    ("C",  C.BLUE,    "Compare Reports",     "what is new, what was resolved"),
     ("S",  C.YELLOW,  "Settings",            "thresholds, severity, save dir ..."),
     ("A",  C.YELLOW,  "About",               "version & scoring model"), ("X",  C.RED,     "Exit",                ""),]
 
 _DISPATCH = {"1":  module_full_scan, "2":  module_suricata, "3":  module_rules, "4":  module_snort,
     "5":  module_zeek, "6":  module_wazuh, "7":  module_coverage, "8":  module_score, "9":  module_export,
-    "10": module_catalog, "11": module_explain, "12": module_demo, "S":  module_settings, "A":  module_about,}
+    "10": module_catalog, "11": module_explain, "12": module_demo, "C":  module_compare, "S":  module_settings, "A":  module_about,}
 
 def main_menu() -> None:
     while True:

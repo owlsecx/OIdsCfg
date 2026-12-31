@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oidscfg"
-version = "1.0"
+version = "2.0.0"
 description = "Offline IDS/IPS configuration & ruleset auditor — Suricata (suricata.yaml), Snort 2/3 (snort.conf / snort.lua), Zeek and Wazuh/OSSEC; a minimal YAML parser and signature analyser back per-engine checks of HOME_NET/variables, enabled rules, logging/EVE and detection coverage with a coverage matrix, A–F grade and SARIF export"
 readme = "README.md"
 requires-python = ">=3.8"
