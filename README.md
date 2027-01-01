@@ -19,7 +19,7 @@ Suricata · Snort 2/3 · Zeek · Wazuh / OSSEC · HOME_NET · rules · logging �
 
 ---
 
-> ⚠️ **AUTHORISED SECURITY TESTING USE ONLY.** Audit only sensors you own or are
+> ⚠️ **AUTHORISED USE ONLY** Audit only sensors you own or are
 > explicitly permitted to assess.
 
 ## 📌 Overview
